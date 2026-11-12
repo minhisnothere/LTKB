@@ -38,7 +38,7 @@ class SQLiScanner(BaseScanner):
         self.endpoint = endpoint
         self.param_name = param_name
 
-    def scan(self) -> TestResultCreate:
+    def scan(self)  TestResultCreate:
         """Thực thi quét theo chiến lược Fail-Fast (phát hiện lỗi là dừng ngay)"""
         
         # 1. Kiểm tra Error-based
@@ -100,7 +100,7 @@ class SQLiScanner(BaseScanner):
             ],
         )
 
-    def _test_error_based_sqli(self) -> dict[str, Any]:
+    def _test_error_based_sqli(self):
         """Kiểm tra lỗi hiển thị cú pháp CSDL"""
         error_signatures = SQLiPayloads.get_error_signatures()
 
@@ -130,7 +130,7 @@ class SQLiScanner(BaseScanner):
 
         return {"vulnerable": False, "description": "No database errors detected"}
 
-    def _test_boolean_based_sqli(self) -> dict[str, Any]:
+    def _test_boolean_based_sqli(self):
         """Kiểm tra Boolean-based bằng cách so sánh từng CẶP True/False 1:1"""
         for pair in SQLiPayloads.BOOLEAN_PAIRS:
             try:
@@ -166,7 +166,7 @@ class SQLiScanner(BaseScanner):
 
         return {"vulnerable": False, "description": "No boolean-based SQLi detected"}
 
-    def _test_time_based_sqli(self, delay_seconds: int = 3) -> dict[str, Any]:
+    def _test_time_based_sqli(self, delay_seconds: int = 3):
         """
         Kiểm tra Time-based: Lặp trực tiếp từ dict TIME_BASED và đo 2 lần lấy trung bình
         """
