@@ -118,3 +118,77 @@ class SQLiPayloads:
     @classmethod
     def get_error_signatures(cls) -> dict[str, list[str]]:
         return cls.ERROR_SIGNATURES
+
+
+
+
+
+class AuthPayloads:
+    """
+    Authentication test payloads
+    """
+
+    JWT_NONE_ALGORITHM_VARIANTS = [
+        "none",
+        "None",
+        "NONE",
+        "nOnE",
+        "NoNe",
+        "NOne",
+    ]
+
+    COMMON_AUTH_HEADERS = [
+        "Authorization",
+        "X-API-Key",
+        "X-Auth-Token",
+        "X-Access-Token",
+        "Bearer",
+        "Token",
+        "API-Key",
+        "ApiKey",
+        "Access-Token",
+        "Session",
+        "X-Session-Token",
+        "X-CSRF-Token",
+        "Authentication",
+    ]
+
+    INVALID_TOKEN_FORMATS = [
+        "",  # Empty token
+        "invalid",
+        "null",
+        "undefined",
+        "Bearer",  # Just the prefix
+        "Bearer ",  # Prefix with space
+        "1234567890",
+        "admin",
+        "../../../etc/passwd",
+        "' OR '1'='1",
+    ]
+
+    JWT_ATTACKS = [
+        "eyJhbGciOiJub25lIn0.eyJ1c2VyIjoiYWRtaW4ifQ.",  # None algorithm
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ",  # No signature
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30",  # Empty payload
+    ]
+
+    @classmethod
+    def get_all_headers(cls) -> list[str]:
+        """
+        Get all auth header names
+
+        Returns:
+            list[str]: All authentication header variations
+        """
+        return cls.COMMON_AUTH_HEADERS
+
+    @classmethod
+    def get_jwt_none_variants(cls) -> list[str]:
+        """
+        Get JWT none algorithm case variations
+
+        Returns:
+            list[str]: None algorithm variations for testing
+        """
+        return cls.JWT_NONE_ALGORITHM_VARIANTS
+
