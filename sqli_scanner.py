@@ -1,5 +1,6 @@
 import time
 import statistics
+from urllib.parse import urlparse, parse_qs
 from typing import Any
 
 from enums import (
@@ -13,8 +14,28 @@ from base_scanner import BaseScanner
 
 
 class SQLiScanner(BaseScanner):
+    def __init__(
+        self,
+        target_url: str,
+        auth_token: str | None = None,
+        max_requests: int | None = None,
+    ):
+        super().__init__(
+            target_url=target_url,
+            auth_token=auth_token,
+            max_requests=max_requests,
+        )
+        query_dict = parse_qs(urlparse(self.target_url).query)
+        self.param_name = list(query_dict.keys())[0] if query_dict else None
     
     def scan(self) -> TestResultCreate:
+        if not self.param_name:
+            return TestResultCreate(
+                test_name=TestType.SQLI,
+                status=ScanStatus.ERROR,
+                details="No query parameter found in target URL for SQLi testing",
+                evidence_json={"error": "Missing query parameter"},
+            )
         #Thực hiện quét SQLI,kết quả đầu ra trả về ở TestResultCreate
         error_based_test = self._test_error_based_sqli()
         if error_based_test["vulnerable"]:
@@ -63,7 +84,7 @@ class SQLiScanner(BaseScanner):
 
         for payload in basic_payloads:
             try:
-                response = self.make_request("GET", f"/?id={payload}")
+                response = self.make_request("GET", f"/?{self.param_name}={payload}")
 
                 response_text_lower = response.text.lower()
 
@@ -93,7 +114,7 @@ class SQLiScanner(BaseScanner):
         #Kiểm tra boolean-based, so sánh phản hồi từ những điều kiện đúng,sai được truyền vào
         #Kết quả trả về dạng dict
         try:
-            baseline_response = self.make_request("GET", "/?id=1")
+            baseline_response = self.make_request("GET", "/?{self.param_name}=1")
             baseline_length = len(baseline_response.text)
             baseline_status = baseline_response.status_code
 
@@ -116,12 +137,12 @@ class SQLiScanner(BaseScanner):
 
             true_lengths = []
             for payload in true_payloads:
-                response = self.make_request("GET", f"/?id={payload}")
+                response = self.make_request("GET", f"/?{self.param_name}={payload}")
                 true_lengths.append(len(response.text))
 
             false_lengths = []
             for payload in false_payloads:
-                response = self.make_request("GET", f"/?id={payload}")
+                response = self.make_request("GET", f"/?{self.param_name}={payload}")
                 false_lengths.append(len(response.text))
 
             avg_true = statistics.mean(true_lengths)
@@ -188,7 +209,7 @@ class SQLiScanner(BaseScanner):
                         try:
                             response = self.make_request(
                                 "GET",
-                                f"/?id={payload}",
+                                f"/?{self.param_name}={payload}",
                                 timeout = delay_seconds + 10,
                             )
                             elapsed = getattr(
