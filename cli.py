@@ -52,7 +52,7 @@ def main():
     request_data = {
         "target_url": args.url,
         "auth_token": args.token, 
-        "test_to_run": [
+        "tests_to_run": [
             TestType(test) for test in args.scan
         ],                                   
     }

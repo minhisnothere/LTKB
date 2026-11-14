@@ -11,7 +11,7 @@ from enums import (
     TestType,
 )
 
-class Auth_scanner():
+class AuthScanner():
     
     def scan(self):
         # Thực thi authentication tests

