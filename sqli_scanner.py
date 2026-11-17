@@ -1,14 +1,7 @@
-import time
-import statistics
+from difflib import SequenceMatcher
 from urllib.parse import urlparse, parse_qs
-from typing import Any
-
-from enums import (
-    ScanStatus,
-    TestType,
-)
+from enums import ScanStatus, TestType
 from test_result_schemas import TestResultCreate
-
 from payload import SQLiPayloads
 from base_scanner import BaseScanner
 
@@ -25,9 +18,11 @@ class SQLiScanner(BaseScanner):
             auth_token=auth_token,
             max_requests=max_requests,
         )
+        # Chỉ trích xuất đúng 1 tham số đầu tiên trên URL
         query_dict = parse_qs(urlparse(self.target_url).query)
         self.param_name = list(query_dict.keys())[0] if query_dict else None
-    
+        self.orig_val = query_dict[self.param_name][0] if (self.param_name and query_dict.get(self.param_name)) else "1"
+
     def scan(self) -> TestResultCreate:
         if not self.param_name:
             return TestResultCreate(
@@ -36,56 +31,46 @@ class SQLiScanner(BaseScanner):
                 details="No query parameter found in target URL for SQLi testing",
                 evidence_json={"error": "Missing query parameter"},
             )
-        #Thực hiện quét SQLI,kết quả đầu ra trả về ở TestResultCreate
+
         error_based_test = self._test_error_based_sqli()
         if error_based_test["vulnerable"]:
             return self._create_vulnerable_result(
-                details =
-                f"Error-based SQL injection detected: {error_based_test['database_type']}",
-                evidence = error_based_test,
-               
+                details=f"Error-based SQL injection detected: {error_based_test['database_type']}",
+                evidence=error_based_test,
             )
 
         boolean_based_test = self._test_boolean_based_sqli()
         if boolean_based_test["vulnerable"]:
             return self._create_vulnerable_result(
-                details = "Boolean-based blind SQL injection detected",
-                evidence = boolean_based_test,
-               
+                details="Boolean-based blind SQL injection detected",
+                evidence=boolean_based_test,
             )
 
         time_based_test = self._test_time_based_sqli()
         if time_based_test["vulnerable"]:
             return self._create_vulnerable_result(
-                details =
-                f"Time-based blind SQL injection detected: {time_based_test['database_type']}",
-                evidence = time_based_test,
-                
+                details=f"Time-based blind SQL injection detected: {time_based_test['database_type']}",
+                evidence=time_based_test,
             )
 
         return TestResultCreate(
-            test_name = TestType.SQLI,
-            status = ScanStatus.SAFE,
-            details = "No SQL injection vulnerabilities detected",
-            evidence_json = {
+            test_name=TestType.SQLI,
+            status=ScanStatus.SAFE,
+            details="No SQL injection vulnerabilities detected",
+            evidence_json={
                 "error_based_test": error_based_test,
                 "boolean_based_test": boolean_based_test,
                 "time_based_test": time_based_test,
             },
-          
         )
 
     def _test_error_based_sqli(self):
-        #Hàm kiểm tra error-base bằng cách đưa payload vào tham số đầu vào và tìm các dấu hiệu lỗi ở response
-        #Kết quả trả về là dạng dict
         error_signatures = SQLiPayloads.get_error_signatures()
-
-        basic_payloads = SQLiPayloads.BASIC_AUTHENTICATION_BYPASS
+        basic_payloads = SQLiPayloads.ERROR_BASED
 
         for payload in basic_payloads:
             try:
-                response = self.make_request("GET", f"/?{self.param_name}={payload}")
-
+                response = self.make_request("GET", "", params={self.param_name: payload})
                 response_text_lower = response.text.lower()
 
                 for db_type, signatures in error_signatures.items():
@@ -97,10 +82,8 @@ class SQLiScanner(BaseScanner):
                                 "payload": payload,
                                 "status_code": response.status_code,
                                 "error_signature": signature,
-                                "response_excerpt":
-                                response.text[: 500],
+                                "response_excerpt": response.text[:500],
                             }
-
             except Exception:
                 continue
 
@@ -111,12 +94,11 @@ class SQLiScanner(BaseScanner):
         }
 
     def _test_boolean_based_sqli(self):
-        #Kiểm tra boolean-based, so sánh phản hồi từ những điều kiện đúng,sai được truyền vào
-        #Kết quả trả về dạng dict
         try:
-            baseline_response = self.make_request("GET", "/?{self.param_name}=1")
-            baseline_length = len(baseline_response.text)
+            # 1. Baseline ban đầu
+            baseline_response = self.make_request("GET", "", params={self.param_name: self.orig_val})
             baseline_status = baseline_response.status_code
+            baseline_text = baseline_response.text
 
             if baseline_status != 200:
                 return {
@@ -125,153 +107,94 @@ class SQLiScanner(BaseScanner):
                     "baseline_status": baseline_status,
                 }
 
-            boolean_payloads = SQLiPayloads.BOOLEAN_BASED_BLIND
-            true_payloads = [
-                p for p in boolean_payloads
-                if "AND '1'='1" in p or "AND 1=1" in p
-            ]
-            false_payloads = [
-                p for p in boolean_payloads if "AND '1'='2" in p
-                or "AND 1=2" in p or "AND 1=0" in p
-            ]
+            test_pairs = SQLiPayloads.get_boolean_pairs()
 
-            true_lengths = []
-            for payload in true_payloads:
-                response = self.make_request("GET", f"/?{self.param_name}={payload}")
-                true_lengths.append(len(response.text))
+            for true_payload, false_payload in test_pairs:
+                res_true = self.make_request("GET", "", params={self.param_name: true_payload})
+                res_false = self.make_request("GET", "", params={self.param_name: false_payload})
 
-            false_lengths = []
-            for payload in false_payloads:
-                response = self.make_request("GET", f"/?{self.param_name}={payload}")
-                false_lengths.append(len(response.text))
+                status_true = res_true.status_code
+                status_false = res_false.status_code
 
-            avg_true = statistics.mean(true_lengths)
-            avg_false = statistics.mean(false_lengths)
+                #So sánh sự khác biệt HTTP status code
+                if status_true == baseline_status and status_false != status_true:
+                    return {
+                        "vulnerable": True,
+                        "type": "Status-code based boolean difference",
+                        "true_payload": true_payload,
+                        "false_payload": false_payload,
+                        "status_true": status_true,
+                        "status_false": status_false,
+                        "confidence": "HIGH",
+                    }
 
-            length_diff = abs(avg_true - avg_false)
+                #Nếu cùng status code thì đo độ tương đồng dữ liệu
+                if status_true == baseline_status and status_false == baseline_status:
+                    sim_true = SequenceMatcher(None, baseline_text, res_true.text).ratio()
+                    sim_false = SequenceMatcher(None, baseline_text, res_false.text).ratio()
+                    ratio_diff = sim_true - sim_false
 
-            if length_diff > 100 and avg_true != avg_false:
-                return {
-                    "vulnerable":
-                    True,
-                    "baseline_length":
-                    baseline_length,
-                    "true_condition_avg_length":
-                    avg_true,
-                    "false_condition_avg_length":
-                    avg_false,
-                    "length_difference":
-                    length_diff,
-                    "confidence":
-                    "HIGH" if length_diff > 500 else "MEDIUM",
-                }
-
-            return {
-                "vulnerable": False,
-                "description": "No boolean-based SQLi detected",
-                "length_difference": length_diff,
-            }
-
-        except Exception as e:
-            return {
-                "vulnerable": False,
-                "error": str(e),
-                "description": "Error testing boolean-based SQLi",
-            }
-
-    def _test_time_based_sqli(self,delay_seconds: int = 5):
-        #Hàm kiểm tra time-based,bằng cách so sánh thời gian phản hồi 
-        #Kết quả trả về dạng dict
-        try:
-            baseline_mean, baseline_stdev = self.get_baseline_timing("/")
-
-            threshold = baseline_mean + (3 * baseline_stdev)
-            expected_delay_time = baseline_mean + delay_seconds
-
-            all_time_payloads = SQLiPayloads.TIME_BASED_BLIND
-
-            delay_payloads = {
-                "mysql":
-                [p for p in all_time_payloads if "SLEEP" in p],
-                "postgres": [
-                    p for p in all_time_payloads if "pg_sleep" in p
-                ],
-                "mssql": [
-                    p for p in all_time_payloads if "WAITFOR" in p
-                ],
-            }
-
-            for db_type, payloads in delay_payloads.items():
-                for payload in payloads:
-                    delay_times = []
-
-                    for _ in range(3):
-                        try:
-                            response = self.make_request(
-                                "GET",
-                                f"/?{self.param_name}={payload}",
-                                timeout = delay_seconds + 10,
-                            )
-                            elapsed = getattr(
-                                response,
-                                "request_time",
-                                0.0
-                            )
-                            delay_times.append(elapsed)
-
-                        except Exception:
-                            delay_times.append(delay_seconds + 10)
-
-                        time.sleep(1)
-
-                    avg_delay = statistics.mean(delay_times)
-
-                    if avg_delay >= expected_delay_time - 1:
-                        confidence = "HIGH" if avg_delay >= expected_delay_time else "MEDIUM"
-
+                    if sim_true >= 0.90 and ratio_diff >= 0.05:
                         return {
-                            "vulnerable":
-                            True,
-                            "database_type":
-                            db_type,
-                            "payload":
-                            payload,
-                            "baseline_time":
-                            f"{baseline_mean:.3f}s",
-                            "response_time":
-                            f"{avg_delay:.3f}s",
-                            "expected_delay":
-                            f"{expected_delay_time:.3f}s",
-                            "confidence":
-                            confidence,
-                            "individual_times":
-                            [f"{t:.3f}s" for t in delay_times],
+                            "vulnerable": True,
+                            "type": "Similarity-ratio based boolean difference",
+                            "true_payload": true_payload,
+                            "false_payload": false_payload,
+                            "sim_true": round(sim_true, 4),
+                            "sim_false": round(sim_false, 4),
+                            "ratio_difference": round(ratio_diff, 4),
+                            "confidence": "HIGH" if ratio_diff >= 0.15 else "MEDIUM",
                         }
 
             return {
                 "vulnerable": False,
-                "baseline_time": f"{baseline_mean:.3f}s",
-                "threshold": f"{threshold:.3f}s",
-                "description": "No time-based SQLi detected",
+                "description": "No boolean-based SQLi detected across all test pairs",
             }
+        except Exception as e:
+            return {"vulnerable": False, "error": str(e), "description": "Error testing boolean-based SQLi"}
+
+    def _test_time_based_sqli(self, delay_seconds: int = 5):
+        #Ép database sleep 5 giây
+        try:
+            #Gửi 1 request bình thường để lấy thời gian phản hồi gốc
+            res_normal = self.make_request("GET", "", params={self.param_name: self.orig_val})
+            baseline_time = getattr(res_normal, "request_time", 0.0)
+
+            #Duyệt qua các payload sleep
+            for payload in SQLiPayloads.TIME_BASED_BLIND:
+                try:
+                    res = self.make_request(
+                        "GET", "", 
+                        params={self.param_name: payload}, 
+                        timeout=delay_seconds + 3
+                    )
+                    elapsed = getattr(res, "request_time", 0.0)
+                    if elapsed >= baseline_time + delay_seconds - 1:
+                        # Nhận diện xem payload thành công ứng với database nào
+                        db_type = "MySQL" if "SLEEP" in payload.upper() else \
+                                  "PostgreSQL" if "PG_SLEEP" in payload.upper() else \
+                                  "MSSQL" if "WAITFOR" in payload.upper() else "Unknown"
+
+                        return {
+                            "vulnerable": True,
+                            "database_type": db_type,
+                            "payload": payload,
+                            "baseline_time": f"{baseline_time:.2f}s",
+                            "response_time": f"{elapsed:.2f}s",
+                            "expected_delay": f"{delay_seconds}s",
+                        }
+                except Exception:
+                    continue
+
+            return {"vulnerable": False, "description": "No time-based SQLi detected"}
 
         except Exception as e:
-            return {
-                "vulnerable": False,
-                "error": str(e),
-                "description": "Error testing time-based SQLi",
-            }
+            return {"vulnerable": False, "error": str(e), "description": "Error testing time-based SQLi"}
 
-    def _create_vulnerable_result(
-        #Hàm in kết quả
-        self,
-        details: str,
-        evidence: dict[str,Any],
-       
-    ) -> TestResultCreate:
+    def _create_vulnerable_result(self, details: str, evidence:dict ) -> TestResultCreate:
         return TestResultCreate(
-            test_name = TestType.SQLI,
-            status = ScanStatus.VULNERABLE,
-            details = details,
-            evidence_json = evidence,
+            test_name=TestType.SQLI,
+            status=ScanStatus.VULNERABLE,
+            details=details,
+            evidence_json=evidence,
         )
