@@ -10,9 +10,9 @@ from urllib.parse import urljoin #urllib.parse is used to parse, combine and enc
 from abc import ABC, abstractmethod #abc module is used to define a common structure that other classes must follow
 
 import requests
-from config import settings #config isn't a standart built-in python module
+from config import settings #config isn't a standard built-in python module
 from test_result_schemas import TestResultCreate 
-#schema is a blueprint that decribes what data sould look like
+#schema is a blueprint that describes what data should look like
 
 class BaseScanner(ABC):
     def __init__(
@@ -65,6 +65,8 @@ class BaseScanner(ABC):
             self,
             method: str,
             endpoint: str,
+            retry_rate_limited: bool = True,
+            retry_server_errors: bool = True,
             **kwargs: Any,
     ):
         self._wait_before_request()
@@ -85,7 +87,7 @@ class BaseScanner(ABC):
                 )
                 self.request_count += 1
 
-                if response.status_code == 429:
+                if response.status_code == 429 and retry_rate_limited:
                     retry_after = response.headers.get(
                         "Retry-After",
                         str(settings.DEFAULT_RETRY_WAIT_SECONDS)
@@ -97,7 +99,11 @@ class BaseScanner(ABC):
                     time.sleep(wait_time)
                     retry_count += 1
                     continue
-                if response.status_code >= 500 and retry_count < settings.DEFAULT_RETRY_COUNT:
+                if (
+                    retry_server_errors
+                    and response.status_code >= 500
+                    and retry_count < settings.DEFAULT_RETRY_COUNT
+                ):
                     wait_time = backoff_factor**retry_count
                     time.sleep(wait_time)
                     retry_count += 1
@@ -111,7 +117,6 @@ class BaseScanner(ABC):
                     retry_count += 1
                 else:
                     raise
-            return response
 
     def get_baseline_timing(
             self,
