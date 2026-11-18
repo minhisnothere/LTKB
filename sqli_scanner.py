@@ -171,8 +171,8 @@ class SQLiScanner(BaseScanner):
                     elapsed = getattr(res, "request_time", 0.0)
                     if elapsed >= baseline_time + delay_seconds - 1:
                         # Nhận diện xem payload thành công ứng với database nào
-                        db_type = "MySQL" if "SLEEP" in payload.upper() else \
-                                  "PostgreSQL" if "PG_SLEEP" in payload.upper() else \
+                        db_type = "PostgreSQL" if "PG_SLEEP" in payload.upper() else \ 
+                                  "MySQL" if "SLEEP" in payload.upper() else \
                                   "MSSQL" if "WAITFOR" in payload.upper() else "Unknown"
 
                         return {
