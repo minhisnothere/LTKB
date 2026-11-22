@@ -162,9 +162,7 @@ class AuthScanner(BaseScanner):
                 response = self.make_request(
                     "GET",
                     "",
-                    headers={"Authorization": f"Bearer {header}.{payload}."},
-                    retry_rate_limited=False,
-                    retry_server_errors=False,
+                    headers={"Authorization": f"Bearer {header}.{payload}."}
                 )
                 if self.is_success(response):
                     return {
