@@ -67,7 +67,7 @@ class SQLiScanner(BaseScanner):
     def _test_error_based_sqli(self):
         error_signatures = SQLiPayloads.get_error_signatures()
         basic_payloads = SQLiPayloads.ERROR_BASED
-
+        #Gửi req và so sánh phản hồi để ghi nhận lỗi
         for payload in basic_payloads:
             try:
                 response = self.make_request("GET", "", params={self.param_name: payload})
@@ -95,7 +95,7 @@ class SQLiScanner(BaseScanner):
 
     def _test_boolean_based_sqli(self):
         try:
-            # 1. Baseline ban đầu
+            # Baseline ban đầu
             baseline_response = self.make_request("GET", "", params={self.param_name: self.orig_val})
             baseline_status = baseline_response.status_code
             baseline_text = baseline_response.text

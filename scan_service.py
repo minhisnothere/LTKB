@@ -54,6 +54,20 @@ class ScanService:
                     max_requests=scan_request.max_requests,
                 )
 
+                if test_type == TestType.AUTH:
+                    scanner.password_check = scan_request.password_check
+                    scanner.otp_check = scan_request.otp_check
+                    scanner.username = scan_request.username
+                    scanner.username_field = scan_request.username_field
+                    scanner.success_key = scan_request.success_key
+                    scanner.otp_length = scan_request.otp_length
+                    scanner.otp_max_attempts = scan_request.otp_max_attempts
+                    scanner.request_data = scan_request.request_data
+                    scanner.invalid_token_method = scan_request.invalid_token_method
+                    scanner.invalid_token_field = scan_request.invalid_token_field
+                    scanner.invalid_token_data = scan_request.invalid_token_data
+                    scanner.forged_subject = scan_request.forged_subject
+
                 #Thực hiện kiểm thử bảo mật.
                 #Phương thức scan() trả về TestResultCreate
                 result = scanner.scan()
