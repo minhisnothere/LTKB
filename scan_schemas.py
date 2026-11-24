@@ -20,7 +20,7 @@ class ScanRequest(BaseModel):
     max_requests: int = Field(
         default=settings.DEFAULT_MAX_REQUESTS,
         ge=1,
-        le=10000,
+        le=1000,
     )
     password_check: bool = False
     otp_check: bool = False
