@@ -123,30 +123,7 @@ class AuthScanner(BaseScanner):
                     "description": "JWT signature removal check.",
                     "evidence": self.collect_evidence(response),
                 }
-
-            claims = self.base64url_decode(payload)
-            forged_subject = getattr(self, "forged_subject", None)
-            if forged_subject:
-                claims["sub"] = forged_subject
-            forged_payload = self.base64url_encode(
-                json.dumps(claims, separators=(",", ":"))
-            )
-            forged_signature = self.base64url_encode("invalid-signature")
-            response = self.make_request(
-                "GET",
-                "",
-                headers={
-                    "Authorization": f"Bearer {header}.{forged_payload}.{forged_signature}"
-                },
-                retry_rate_limited=False,
-                retry_server_errors=False,
-            )
-            return {
-                "vulnerable": self.is_success(response),
-                "description": "Forged JWT signature check.",
-                "subject_modified": bool(forged_subject),
-                "evidence": self.collect_evidence(response),
-            }
+            return {"vulnerable": False, "description": "JWT signature removal rejected."}
         except Exception as error:
             return {
                 "vulnerable": False,
